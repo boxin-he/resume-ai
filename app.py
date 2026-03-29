@@ -3,7 +3,7 @@ import fitz
 from supabase import create_client, Client
 from openai import OpenAI
 
-# ====================== 你的配置 ======================
+# ====================== 你的配置（已填好） ======================
 SUPABASE_URL = "https://soiysdfdrdrntljhxgof.supabase.co"
 SUPABASE_KEY = "sb_publishable_J-PG9ee7XGALLpWcUhs8GQ_qCvDLXpC"
 DOUBAO_API_KEY = "9d033e4a-8085-4448-98db-cfc0beddf1ad"
@@ -12,30 +12,58 @@ DOUBAO_API_KEY = "9d033e4a-8085-4448-98db-cfc0beddf1ad"
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 st.set_page_config(page_title="AI简历助手", layout="wide")
 
-# ====================== 登录 ======================
-st.title("💼 AI简历面试助手（可云端保存）")
-
+# ====================== 登录 + 注册 功能 ======================
 if "user" not in st.session_state:
-    username = st.text_input("用户名")
-    password = st.text_input("密码", type="password")
+    st.session_state.user = None
 
-    if st.button("登录"):
-        res = supabase.table("users").select("*").eq("username", username).eq("password", password).execute()
-        if res.data:
-            st.session_state.user = res.data[0]
-            st.success("登录成功！")
-            st.rerun()
-        else:
-            st.error("账号或密码错误")
+# ———— 登录界面 ————
+if not st.session_state.user:
+    st.title("💼 AI简历面试助手")
+
+    # 选项卡：登录 / 注册
+    tab1, tab2 = st.tabs(["🔐 登录", "📝 注册"])
+
+    # 登录
+    with tab1:
+        username = st.text_input("用户名", key="login_user")
+        password = st.text_input("密码", type="password", key="login_pwd")
+        if st.button("登录"):
+            res = supabase.table("users").select("*").eq("username", username).eq("password", password).execute()
+            if res.data:
+                st.session_state.user = res.data[0]
+                st.success("登录成功！")
+                st.rerun()
+            else:
+                st.error("用户名或密码错误")
+
+    # 注册（直接写入数据库，秒用！）
+    with tab2:
+        new_user = st.text_input("设置用户名", key="reg_user")
+        new_pwd = st.text_input("设置密码", type="password", key="reg_pwd")
+        if st.button("注册"):
+            if not new_user or not new_pwd:
+                st.warning("用户名和密码不能为空")
+            else:
+                try:
+                    res = supabase.table("users").insert({
+                        "username": new_user,
+                        "password": new_pwd
+                    }).execute()
+                    st.success("注册成功！请去登录")
+                except:
+                    st.error("用户名已存在")
+
     st.stop()
 
+# ====================== 已登录：显示主功能 ======================
 user = st.session_state.user
+st.success(f"欢迎回来，{user['username']}")
 
-# ====================== 读取已保存简历 ======================
+# 读取已保存简历
 resume_data = supabase.table("resumes").select("*").eq("user_id", user["id"]).execute()
 saved_resume = resume_data.data[0] if resume_data.data else None
 
-# ====================== 上传/保存简历 ======================
+# 上传 / 显示简历
 st.subheader("📄 我的简历")
 resume_text = None
 
@@ -46,7 +74,7 @@ if saved_resume:
         supabase.table("resumes").delete().eq("id", saved_resume["id"]).execute()
         st.rerun()
 else:
-    uploaded = st.file_uploader("上传简历 PDF", type="pdf")
+    uploaded = st.file_uploader("上传 PDF 简历", type="pdf")
     if uploaded:
         text = ""
         doc = fitz.open(stream=uploaded.read(), filetype="pdf")
@@ -62,7 +90,7 @@ else:
             st.rerun()
     st.stop()
 
-# ====================== JD 分析（已修复！） ======================
+# ====================== JD 分析 ======================
 st.subheader("🔍 岗位匹配分析")
 jd = st.text_area("粘贴 JD 即可，不用再传简历")
 
